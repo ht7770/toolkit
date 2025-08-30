@@ -48,14 +48,6 @@ Resources:
             Status: Enabled
             ExpiredObjectDeleteMarker: true
 
-  # Disable ACLs
-  StateBucketOwnership:
-    Type: AWS::S3::BucketOwnershipControls
-    Properties:
-      Bucket: !Ref StateBucket
-      Rules:
-        - ObjectOwnership: BucketOwnerEnforced
-
   # Enforce TLS only (don’t force SSE headers; default encryption handles it)
   StateBucketPolicy:
     Type: AWS::S3::BucketPolicy
