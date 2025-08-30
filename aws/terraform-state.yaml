@@ -1,0 +1,115 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  Terraform backend: S3 state bucket (SSE-S3, versioned, lifecycle) and DynamoDB
+  lock table (on-demand + PITR)
+
+Parameters:
+  StateBucketName:
+    Type: String
+    Description: Globally-unique S3 bucket name for Terraform state
+    AllowedPattern: "^[a-z0-9-]{3,63}$"
+  DynamoTableName:
+    Type: String
+    Default: terraform-locks
+    Description: DynamoDB table name for Terraform state locks.
+    AllowedPattern: "^[a-zA-Z0-9_.-]{3,255}$"
+
+Resources:
+  # ---- S3 bucket for Terraform state ----
+  StateBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Ref StateBucketName
+      VersioningConfiguration:
+        Status: Enabled
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        IgnorePublicAcls: true
+        BlockPublicPolicy: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      LifecycleConfiguration:
+        Rules:
+          - Id: AbortIncompleteMultipart
+            Status: Enabled
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 7
+          - Id: NoncurrentVersionCleanup
+            Status: Enabled
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 365
+              NewerNoncurrentVersions: 100
+          - Id: ExpireDeleteMarkers
+            Status: Enabled
+            ExpiredObjectDeleteMarker: true
+
+  # Disable ACLs
+  StateBucketOwnership:
+    Type: AWS::S3::BucketOwnershipControls
+    Properties:
+      Bucket: !Ref StateBucket
+      Rules:
+        - ObjectOwnership: BucketOwnerEnforced
+
+  # Enforce TLS only (don’t force SSE headers; default encryption handles it)
+  StateBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref StateBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource:
+              - !Sub arn:aws:s3:::${StateBucketName}
+              - !Sub arn:aws:s3:::${StateBucketName}/*
+            Condition:
+              Bool:
+                aws:SecureTransport: "false"
+
+  # ---- DynamoDB lock table ----
+  TerraformLockTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Ref DynamoTableName
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: LockID
+          AttributeType: S
+      KeySchema:
+        - AttributeName: LockID
+          KeyType: HASH
+      SSESpecification:
+        SSEEnabled: true
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      DeletionProtectionEnabled: true
+
+Outputs:
+  StateBucketName:
+    Description: Terraform state bucket name
+    Value: !Ref StateBucket
+    Export:
+      Name: !Sub ${AWS::StackName}:StateBucketName
+
+  StateBucketArn:
+    Description: Terraform state bucket ARN
+    Value: !GetAtt StateBucket.Arn
+    Export:
+      Name: !Sub ${AWS::StackName}:StateBucketArn
+
+  DynamoTableNameOut:
+    Description: Terraform lock table name
+    Value: !Ref TerraformLockTable
+    Export:
+      Name: !Sub ${AWS::StackName}:DynamoTableName

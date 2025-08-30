@@ -1,0 +1,107 @@
+name: CI Pipeline
+
+on:
+  pull_request:
+
+permissions:
+  id-token: write
+  contents: read
+  pull-requests: read
+
+jobs:
+  terraform-validator:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+
+      - name: Terraform fmt
+        id: fmt
+        run: terraform fmt -check -recursive -no-color
+
+      - name: Terraform Validate
+        id: validate
+        run: terraform validate -no-color
+
+  detect-env-changes:
+    runs-on: ubuntu-latest
+    outputs:
+      envs: ${{ steps.get-envs.outputs.envs }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Filter changed directories
+        id: filter
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            dev:
+              - 'terraform/envs/dev/**'
+            modules:
+              - 'terraform/modules/**'
+            functions:
+              - 'functions/**'
+
+      - name: Aggregate Changed Environments
+        id: get-envs
+        run: |
+          # If any modules changed, run plans for all environments
+          if [ "${{ steps.filter.outputs.modules }}" == "true" ]; then
+            echo "Modules changed; scheduling all environments"
+            printf "envs=%s\n" '["dev"]' >> $GITHUB_OUTPUT
+            exit 0
+          fi
+
+          if [ "${{ steps.filter.outputs.functions }}" == "true" ]; then
+            echo "Functions changed; scheduling all environments"
+            printf "envs=%s\n" '["dev"]' >> $GITHUB_OUTPUT
+            exit 0
+          fi
+
+          envs=()
+          if [ "${{ steps.filter.outputs.dev }}" == "true" ]; then
+            envs+=("dev")
+          fi
+
+          if [ ${#envs[@]} -eq 0 ]; then
+            echo "No environment or module directories changed. Exiting..."
+            printf "envs=%s\n" '[]' >> $GITHUB_OUTPUT
+          else
+            json=$(printf '%s\n' "${envs[@]}" | jq -R . | jq -s -c .)
+            echo "Changed environments: $json"
+            printf "envs=%s\n" "$json" >> $GITHUB_OUTPUT
+          fi
+        shell: bash
+
+  terraform-plan:
+    needs: [detect-env-changes]
+    runs-on: ubuntu-latest
+    environment: ${{ matrix.environment }}
+    strategy:
+      matrix:
+        environment: ${{ fromJson(needs.detect-env-changes.outputs.envs) }}
+    if: needs.detect-env-changes.outputs.envs != '[]'
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: eu-central-1
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+
+      - name: Terraform Init
+        run: terraform init
+        working-directory: terraform/envs/${{ matrix.environment }}
+
+      - name: Terraform Plan
+        run: terraform plan
+        working-directory: terraform/envs/${{ matrix.environment }}

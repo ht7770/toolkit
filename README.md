@@ -1,2 +1,3 @@
 # toolkit
-A collection of useful scripts, templates and utilities for my workflows
+
+A collection of useful scripts, programs, templates and utilities for my workflows
