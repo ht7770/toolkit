@@ -1,0 +1,21 @@
+{
+  "name": "toolkit",
+  "interface": {
+    "displayName": "Toolkit"
+  },
+  "plugins": [
+    {
+      "name": "mattpocock-skills",
+      "source": {
+        "source": "url",
+        "url": "https://github.com/mattpocock/skills.git",
+        "sha": "58af1d77d729302e277e034758973e42561a63f8"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Engineering"
+    }
+  ]
+}
