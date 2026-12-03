@@ -5,11 +5,10 @@
   },
   "plugins": [
     {
-      "name": "mattpocock-skills",
+      "name": "engineering-skills",
       "source": {
-        "source": "url",
-        "url": "https://github.com/mattpocock/skills.git",
-        "sha": "58af1d77d729302e277e034758973e42561a63f8"
+        "source": "local",
+        "path": "./plugins/engineering-skills"
       },
       "policy": {
         "installation": "AVAILABLE",

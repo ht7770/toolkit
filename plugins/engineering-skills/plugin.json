@@ -1,0 +1,7 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "engineering-skills",
+  "version": "0.1.0",
+  "description": "Engineering workflows for planning, testing, implementation, code review, and maintenance.",
+  "license": "MIT"
+}
